@@ -1,0 +1,344 @@
+<!DOCTYPE html>
+<html lang="id" class="light">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Smart Health AI</title>
+    
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script>
+        tailwind.config = {
+            darkMode: 'class',
+            theme: {
+                extend: {
+                    colors: {
+                        primary: '#0ea5e9', // Sky 500
+                        secondary: '#14b8a6', // Teal 500
+                        darkbg: '#0f172a', // Slate 900
+                        darkcard: '#1e293b' // Slate 800
+                    },
+                    animation: {
+                        'scan': 'scan 2s linear infinite',
+                        'pulse-slow': 'pulse 3s cubic-bezier(0.4, 0, 0.6, 1) infinite',
+                    },
+                    keyframes: {
+                        scan: {
+                            '0%': { top: '0%' },
+                            '50%': { top: '100%' },
+                            '100%': { top: '0%' },
+                        }
+                    }
+                }
+            }
+        }
+    </script>
+
+    <!-- Chart.js -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    
+    <!-- Lucide Icons -->
+    <script src="https://unpkg.com/lucide@latest"></script>
+
+    <style>
+        /* Custom Styles & Animations */
+        body {
+            -webkit-tap-highlight-color: transparent;
+            overscroll-behavior-y: none;
+        }
+        
+        .glass {
+            background: rgba(255, 255, 255, 0.7);
+            backdrop-filter: blur(10px);
+            -webkit-backdrop-filter: blur(10px);
+            border: 1px solid rgba(255, 255, 255, 0.18);
+        }
+        
+        .dark .glass {
+            background: rgba(30, 41, 59, 0.7);
+            border: 1px solid rgba(255, 255, 255, 0.05);
+        }
+
+        .gradient-text {
+            background: linear-gradient(to right, #0ea5e9, #14b8a6);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+        }
+
+        .gradient-bg {
+            background: linear-gradient(135deg, #0ea5e9, #14b8a6);
+        }
+
+        /* Hide scrollbar for clean app look */
+        ::-webkit-scrollbar {
+            width: 0px;
+            background: transparent;
+        }
+
+        .view-section {
+            display: none;
+            animation: fadeIn 0.3s ease-in-out;
+        }
+        
+        .view-section.active {
+            display: block;
+        }
+
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(10px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+
+        .scanner-container {
+            position: relative;
+            overflow: hidden;
+            border-radius: 1rem;
+        }
+
+        .scanner-line {
+            position: absolute;
+            width: 100%;
+            height: 4px;
+            background: #14b8a6;
+            box-shadow: 0 0 15px #14b8a6;
+            z-index: 10;
+        }
+
+        #videoElement {
+            width: 100%;
+            height: 300px;
+            object-fit: cover;
+            border-radius: 1rem;
+            background-color: #000;
+        }
+    </style>
+</head>
+<body class="bg-gray-50 text-gray-800 dark:bg-darkbg dark:text-gray-200 transition-colors duration-300">
+
+    <!-- App Container -->
+    <div id="app" class="max-w-md mx-auto min-h-screen relative pb-20 shadow-2xl bg-white dark:bg-darkbg overflow-hidden">
+        
+        <!-- Header -->
+        <header class="px-6 pt-8 pb-4 sticky top-0 z-40 bg-gray-50/90 dark:bg-darkbg/90 backdrop-blur-md">
+            <div class="flex justify-between items-center">
+                <div class="flex items-center gap-2">
+                    <div class="w-10 h-10 rounded-full gradient-bg flex items-center justify-center text-white shadow-lg">
+                        <i data-lucide="activity"></i>
+                    </div>
+                    <div>
+                        <h1 class="text-xl font-bold gradient-text">Smart Health AI</h1>
+                        <p class="text-xs text-gray-500 dark:text-gray-400" id="header-date">Memuat...</p>
+                    </div>
+                </div>
+                <button onclick="navTo('settings')" class="p-2 rounded-full hover:bg-gray-200 dark:hover:bg-gray-800 transition">
+                    <i data-lucide="bell" class="text-gray-600 dark:text-gray-300"></i>
+                </button>
+            </div>
+        </header>
+
+        <!-- Main Content Area -->
+        <main class="px-6 py-2 overflow-y-auto" style="height: calc(100vh - 160px);">
+            
+            <!-- 1. DASHBOARD -->
+            <section id="view-home" class="view-section active">
+                <!-- Health Score Card -->
+                <div class="gradient-bg rounded-2xl p-6 text-white shadow-lg mb-6 relative overflow-hidden">
+                    <div class="absolute top-0 right-0 opacity-10 w-32 h-32 transform translate-x-8 -translate-y-8">
+                        <i data-lucide="heart-pulse" style="width: 100%; height: 100%;"></i>
+                    </div>
+                    <h2 class="text-lg font-medium opacity-90">Skor Kesehatan</h2>
+                    <div class="flex items-end gap-2 mt-2">
+                        <span class="text-5xl font-bold" id="dashboard-score">85</span>
+                        <span class="text-lg opacity-80 mb-1">/ 100</span>
+                    </div>
+                    <p class="text-sm mt-3 opacity-90">Kondisi Anda saat ini: <span class="font-semibold" id="dashboard-status">Baik</span></p>
+                    
+                    <div class="mt-4 bg-white/20 h-2 rounded-full overflow-hidden">
+                        <div class="bg-white h-full w-[85%] rounded-full" id="dashboard-progress"></div>
+                    </div>
+                </div>
+
+                <h3 class="font-bold text-lg mb-4 dark:text-white">Menu Utama</h3>
+                <div class="grid grid-cols-2 gap-4 mb-6">
+                    <div onclick="navTo('scan')" class="bg-white dark:bg-darkcard p-4 rounded-xl shadow-sm border border-gray-100 dark:border-gray-700 flex flex-col items-center justify-center gap-3 cursor-pointer hover:shadow-md transition">
+                        <div class="w-12 h-12 rounded-full bg-blue-100 dark:bg-blue-900/30 flex items-center justify-center text-blue-500">
+                            <i data-lucide="scan-face"></i>
+                        </div>
+                        <span class="text-sm font-semibold">Scan AI</span>
+                    </div>
+                    <div onclick="navTo('analysis')" class="bg-white dark:bg-darkcard p-4 rounded-xl shadow-sm border border-gray-100 dark:border-gray-700 flex flex-col items-center justify-center gap-3 cursor-pointer hover:shadow-md transition">
+                        <div class="w-12 h-12 rounded-full bg-teal-100 dark:bg-teal-900/30 flex items-center justify-center text-teal-500">
+                            <i data-lucide="clipboard-list"></i>
+                        </div>
+                        <span class="text-sm font-semibold">Analisis</span>
+                    </div>
+                    <div onclick="navTo('bmi')" class="bg-white dark:bg-darkcard p-4 rounded-xl shadow-sm border border-gray-100 dark:border-gray-700 flex flex-col items-center justify-center gap-3 cursor-pointer hover:shadow-md transition">
+                        <div class="w-12 h-12 rounded-full bg-orange-100 dark:bg-orange-900/30 flex items-center justify-center text-orange-500">
+                            <i data-lucide="scale"></i>
+                        </div>
+                        <span class="text-sm font-semibold">Cek BMI</span>
+                    </div>
+                    <div onclick="navTo('tips')" class="bg-white dark:bg-darkcard p-4 rounded-xl shadow-sm border border-gray-100 dark:border-gray-700 flex flex-col items-center justify-center gap-3 cursor-pointer hover:shadow-md transition">
+                        <div class="w-12 h-12 rounded-full bg-purple-100 dark:bg-purple-900/30 flex items-center justify-center text-purple-500">
+                            <i data-lucide="lightbulb"></i>
+                        </div>
+                        <span class="text-sm font-semibold">Tips Sehat</span>
+                    </div>
+                </div>
+
+                <div class="flex justify-between items-center mb-4">
+                    <h3 class="font-bold text-lg dark:text-white">Aktivitas Terakhir</h3>
+                    <button onclick="navTo('history')" class="text-primary text-sm font-medium">Lihat Semua</button>
+                </div>
+                <div id="recent-activity" class="space-y-3">
+                    <!-- Diisi oleh JS -->
+                    <p class="text-center text-gray-400 text-sm italic">Belum ada riwayat.</p>
+                </div>
+            </section>
+
+            <!-- 2 & 3. SCAN WAJAH & KULIT -->
+            <section id="view-scan" class="view-section">
+                <h2 class="text-2xl font-bold mb-2 dark:text-white">AI Health Scan</h2>
+                <p class="text-gray-500 dark:text-gray-400 text-sm mb-6">Gunakan kamera untuk menganalisis kondisi wajah atau kulit Anda secara instan.</p>
+
+                <!-- Tabs -->
+                <div class="flex bg-gray-200 dark:bg-gray-800 rounded-lg p-1 mb-6">
+                    <button onclick="setScanMode('face')" id="tab-face" class="flex-1 py-2 rounded-md bg-white dark:bg-gray-700 shadow text-sm font-semibold transition-all">Wajah</button>
+                    <button onclick="setScanMode('skin')" id="tab-skin" class="flex-1 py-2 rounded-md text-gray-500 dark:text-gray-400 text-sm font-semibold transition-all">Kulit</button>
+                </div>
+
+                <!-- Camera Container -->
+                <div class="scanner-container bg-black shadow-lg relative rounded-xl border-4 border-gray-200 dark:border-gray-800">
+                    <video id="videoElement" autoplay playsinline></video>
+                    
+                    <!-- Overlay -->
+                    <div id="scan-overlay" class="absolute inset-0 flex flex-col items-center justify-center hidden bg-black/50 z-20">
+                        <i data-lucide="scan" class="text-white w-16 h-16 animate-pulse-slow"></i>
+                        <p class="text-white mt-4 font-medium animate-pulse">Menganalisis AI...</p>
+                    </div>
+                    
+                    <!-- Scan Line -->
+                    <div id="scan-line" class="scanner-line animate-scan hidden"></div>
+                    
+                    <!-- Frame Guide -->
+                    <div class="absolute inset-0 border-2 border-dashed border-white/30 m-8 rounded-lg pointer-events-none"></div>
+                </div>
+
+                <div class="mt-8 flex justify-center">
+                    <button id="btn-start-scan" onclick="startScanProcess()" class="gradient-bg text-white w-20 h-20 rounded-full flex items-center justify-center shadow-xl shadow-teal-500/30 transform transition hover:scale-105 active:scale-95 border-4 border-white dark:border-gray-800">
+                        <i data-lucide="camera" class="w-8 h-8"></i>
+                    </button>
+                </div>
+
+                <!-- Hasil Scan -->
+                <div id="scan-result" class="mt-8 hidden bg-white dark:bg-darkcard rounded-xl p-5 shadow-sm border border-gray-100 dark:border-gray-700">
+                    <h3 class="font-bold text-lg mb-4 text-center border-b pb-2 dark:border-gray-700" id="scan-title">Hasil Analisis</h3>
+                    <div class="space-y-4" id="scan-data">
+                        <!-- Data diisi via JS -->
+                    </div>
+                    <div class="mt-5 p-4 bg-blue-50 dark:bg-blue-900/20 rounded-lg">
+                        <h4 class="font-semibold text-sm text-primary mb-1">Saran AI:</h4>
+                        <p class="text-sm text-gray-600 dark:text-gray-300" id="scan-advice"></p>
+                    </div>
+                    <button onclick="saveScan()" class="mt-4 w-full py-3 bg-gray-900 dark:bg-gray-100 text-white dark:text-gray-900 rounded-lg font-semibold text-sm">Simpan Hasil</button>
+                </div>
+            </section>
+
+            <!-- 4. ANALISIS KESEHATAN -->
+            <section id="view-analysis" class="view-section">
+                <h2 class="text-2xl font-bold mb-2 dark:text-white">Analisis Kesehatan</h2>
+                <p class="text-gray-500 dark:text-gray-400 text-sm mb-6">Masukkan data terkini Anda untuk mendapatkan prediksi risiko dan saran gaya hidup.</p>
+
+                <form id="health-form" onsubmit="analyzeHealth(event)" class="space-y-4">
+                    <div class="grid grid-cols-2 gap-4">
+                        <div>
+                            <label class="block text-xs font-semibold text-gray-500 mb-1">Umur</label>
+                            <input type="number" id="an-age" required class="w-full bg-white dark:bg-darkcard border border-gray-200 dark:border-gray-700 rounded-lg px-4 py-3 text-sm focus:ring-2 focus:ring-primary outline-none">
+                        </div>
+                        <div>
+                            <label class="block text-xs font-semibold text-gray-500 mb-1">Jenis Kelamin</label>
+                            <select id="an-gender" class="w-full bg-white dark:bg-darkcard border border-gray-200 dark:border-gray-700 rounded-lg px-4 py-3 text-sm focus:ring-2 focus:ring-primary outline-none">
+                                <option value="L">Laki-laki</option>
+                                <option value="P">Perempuan</option>
+                            </select>
+                        </div>
+                        <div>
+                            <label class="block text-xs font-semibold text-gray-500 mb-1">Tinggi (cm)</label>
+                            <input type="number" id="an-height" required class="w-full bg-white dark:bg-darkcard border border-gray-200 dark:border-gray-700 rounded-lg px-4 py-3 text-sm focus:ring-2 focus:ring-primary outline-none">
+                        </div>
+                        <div>
+                            <label class="block text-xs font-semibold text-gray-500 mb-1">Berat (kg)</label>
+                            <input type="number" id="an-weight" required class="w-full bg-white dark:bg-darkcard border border-gray-200 dark:border-gray-700 rounded-lg px-4 py-3 text-sm focus:ring-2 focus:ring-primary outline-none">
+                        </div>
+                        <div>
+                            <label class="block text-xs font-semibold text-gray-500 mb-1">Sistolik (mmHg)</label>
+                            <input type="number" id="an-bp" placeholder="Contoh: 120" required class="w-full bg-white dark:bg-darkcard border border-gray-200 dark:border-gray-700 rounded-lg px-4 py-3 text-sm focus:ring-2 focus:ring-primary outline-none">
+                        </div>
+                        <div>
+                            <label class="block text-xs font-semibold text-gray-500 mb-1">Detak Jantung (bpm)</label>
+                            <input type="number" id="an-hr" placeholder="Contoh: 75" required class="w-full bg-white dark:bg-darkcard border border-gray-200 dark:border-gray-700 rounded-lg px-4 py-3 text-sm focus:ring-2 focus:ring-primary outline-none">
+                        </div>
+                    </div>
+                    <div>
+                        <label class="block text-xs font-semibold text-gray-500 mb-1">Tingkat Aktivitas</label>
+                        <select id="an-activity" class="w-full bg-white dark:bg-darkcard border border-gray-200 dark:border-gray-700 rounded-lg px-4 py-3 text-sm focus:ring-2 focus:ring-primary outline-none">
+                            <option value="rendah">Jarang Olahraga</option>
+                            <option value="sedang">1-3 Kali Seminggu</option>
+                            <option value="tinggi">Sangat Aktif</option>
+                        </select>
+                    </div>
+                    <button type="submit" class="w-full gradient-bg text-white font-bold py-4 rounded-xl shadow-lg mt-6 active:scale-95 transition">Analisis Sekarang</button>
+                </form>
+
+                <!-- Hasil Analisis -->
+                <div id="analysis-result" class="hidden mt-8 p-6 bg-white dark:bg-darkcard rounded-xl shadow-sm border border-gray-100 dark:border-gray-700">
+                    <div class="flex items-center gap-3 mb-4">
+                        <div class="w-10 h-10 rounded-full bg-green-100 text-green-600 flex items-center justify-center">
+                            <i data-lucide="check-circle"></i>
+                        </div>
+                        <h3 class="font-bold text-lg dark:text-white">Laporan AI</h3>
+                    </div>
+                    <ul class="space-y-3 text-sm text-gray-600 dark:text-gray-300" id="analysis-list">
+                        <!-- Diisi via JS -->
+                    </ul>
+                </div>
+            </section>
+
+            <!-- 5. CEK BMI -->
+            <section id="view-bmi" class="view-section">
+                <h2 class="text-2xl font-bold mb-2 dark:text-white">Kalkulator BMI</h2>
+                <p class="text-gray-500 dark:text-gray-400 text-sm mb-6">Ketahui Indeks Massa Tubuh Anda untuk menjaga berat badan ideal.</p>
+
+                <div class="bg-white dark:bg-darkcard p-6 rounded-xl shadow-sm border border-gray-100 dark:border-gray-700 mb-6">
+                    <div class="flex gap-4 mb-4">
+                        <div class="flex-1">
+                            <label class="block text-xs font-semibold text-gray-500 mb-1">Tinggi (cm)</label>
+                            <input type="number" id="bmi-height" class="w-full bg-gray-50 dark:bg-gray-800 border-none rounded-lg px-4 py-3 text-lg font-bold outline-none ring-2 ring-transparent focus:ring-primary">
+                        </div>
+                        <div class="flex-1">
+                            <label class="block text-xs font-semibold text-gray-500 mb-1">Berat (kg)</label>
+                            <input type="number" id="bmi-weight" class="w-full bg-gray-50 dark:bg-gray-800 border-none rounded-lg px-4 py-3 text-lg font-bold outline-none ring-2 ring-transparent focus:ring-primary">
+                        </div>
+                    </div>
+                    <button onclick="calculateBMI()" class="w-full bg-gray-900 dark:bg-white text-white dark:text-gray-900 font-bold py-3 rounded-xl transition active:scale-95">Hitung BMI</button>
+                </div>
+
+                <div id="bmi-result-card" class="hidden text-center bg-white dark:bg-darkcard p-6 rounded-xl shadow-sm border border-gray-100 dark:border-gray-700 relative overflow-hidden">
+                    <h3 class="text-sm font-semibold text-gray-500 uppercase tracking-wider mb-2">Skor BMI Anda</h3>
+                    <div class="text-5xl font-black gradient-text mb-2" id="bmi-score">0.0</div>
+                    <div class="inline-block px-4 py-1 rounded-full text-sm font-bold mb-4" id="bmi-category-badge">Normal</div>
+                    <p class="text-sm text-gray-600 dark:text-gray-300" id="bmi-advice"></p>
+                </div>
+
+                <!-- Grafik BMI -->
+                <div class="mt-8 bg-white dark:bg-darkcard p-4 rounded-xl shadow-sm border border-gray-100 dark:border-gray-700">
+                    <h3 class="font-bold text-sm mb-4 dark:text-white">Grafik Perkembangan BMI</h3>
+                    <canvas id="bmiChart" height="200"></canvas>
+                </div>
+            </section>
+
+            <!-- 6. RIWAYAT -->
+            <section id="view-history" class="view-section">
+                <div class="flex justify-between items-center mb-6">
+                    <div>
+                        <h2 class="text-2xl font-bold dark:text-white">Riwa
